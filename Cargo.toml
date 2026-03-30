@@ -1,0 +1,54 @@
+[package]
+name = "taskgraph-rs"
+version = "0.1.0"
+edition = "2021"
+description = "NASA-grade, zero-dependency DAG task orchestrator for Rust"
+authors = ["Ferrolab <ferrolab@tutamail.com>"]
+license = "MIT"
+repository = "https://github.com/ferrolab-rs/taskgraph-rs"
+homepage = "https://github.com/ferrolab-rs/taskgraph-rs"
+keywords = ["dag", "task", "orchestrator", "embedded", "no-std"]
+categories = ["embedded", "concurrency", "asynchronous"]
+readme = "README.md"
+include = [
+    "src/**/*",
+    "tests/**/*",
+    "benches/**/*",
+    "Cargo.toml",
+    "README.md",
+    "LICENSE"
+]
+
+[features]
+default = ["std"]
+std = []
+alloc = [] # Pour DynamicStorage (Vec)
+async = ["dep:tokio"] # Pour AsyncExecutor
+serde = ["dep:serde_json", "dep:serde"] # Pour Checkpoint
+cli = ["dep:clap", "dep:indicatif", "dep:colored"]
+
+[dependencies]
+# Zéro dépendance obligatoire par défaut
+tokio = { version = "1.0", optional = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde = { version = "1.0", optional = true, features = ["derive"] }
+serde_json = { version = "1.0", optional = true }
+clap = { version = "4.0", optional = true, features = ["derive"] }
+indicatif = { version = "0.17", optional = true }
+colored = { version = "2.0", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1.0", features = ["full"] }
+
+[lib]
+name = "taskgraph"
+path = "src/lib.rs"
+
+[[bin]]
+name = "taskgraph"
+path = "src/bin/cli.rs"
+required-features = ["cli"]
+
+[[bench]]
+name = "task_bench"
+path = "benches/task_bench.rs"
+harness = false

@@ -1,0 +1,43 @@
+===============================================================================
+taskgraph-rs — Dual License
+Copyright (c) 2026 Ferrolab
+===============================================================================
+
+PART 1 — MIT LICENSE (Non-Commercial Use)
+-------------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the 
+"Software") for NON-COMMERCIAL purposes only, including the rights to
+use, copy, modify, merge, and distribute, subject to these conditions:
+
+The above copyright notice and this permission notice shall be 
+included in all copies or substantial portions of the Software.
+
+NON-COMMERCIAL means: personal projects, open source projects,
+academic research, and any use that does not generate revenue.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY.
+
+PART 2 — COMMERCIAL LICENSE
+-------------------------------------------------------------------------------
+Any use in a product or service that generates revenue requires
+a paid commercial license.
+
+Startup  (revenue < $1M/year) → €99 one-time
+https://buy.polar.sh/polar_cl_MMxcQlmU0iWqiyS76y6L5jolRDgelacR6n4Xg0UfutX
+
+Business (revenue > $1M/year) → €499 one-time
+https://buy.polar.sh/polar_cl_rySzRQLoExTlLjtt2YnQAcPjpqg3XsjQoukqm1dU4Ra
+
+This commercial license is:
+- Perpetual (pay once, use forever)
+- Non-transferable (one company per license)
+- Covers one product or service per purchase
+
+Unauthorized commercial use is a violation of copyright law.
+
+Contact: ferrolab@tutamail.com
+
+===============================================================================
