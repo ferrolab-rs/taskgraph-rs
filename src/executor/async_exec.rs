@@ -99,21 +99,6 @@ impl<S: TaskStore + Send + Sync + 'static> AsyncExecutor<S> {
         }
 
         tokio::spawn(async move {
-            let (timeout_dur, name) = {
-                let storage = storage_ptr.read().await;
-                match storage.get_task(id).ok_or(TaskError::InvalidState) {
-                    Ok(task) => (task.timeout, task.name),
-                    Err(e) => {
-                        println!("[FATAL] Task ID {} not found in storage: {:?}", id, e);
-                        let tx = tx.clone();
-                        let _ = tx.send(id).await;
-                        return;
-                    }
-                }
-            };
-
-            // This guard ensures that the coordinator loop is ALWAYS notified,
-            // even if this task panics.
             struct NotifyGuard {
                 id: usize,
                 tx: mpsc::Sender<usize>,
@@ -124,7 +109,6 @@ impl<S: TaskStore + Send + Sync + 'static> AsyncExecutor<S> {
                     if !self.completed {
                         let tx = self.tx.clone();
                         let id = self.id;
-                        // Spawn a small task to send the notification
                         tokio::spawn(async move {
                             let _ = tx.send(id).await;
                         });
@@ -133,24 +117,25 @@ impl<S: TaskStore + Send + Sync + 'static> AsyncExecutor<S> {
             }
             let mut guard = NotifyGuard { id, tx: tx.clone(), completed: false };
 
-            let res = match timeout_dur {
-                Some(dur) => {
-                    tokio::time::timeout(dur, async {
-                        let storage = storage_ptr.read().await;
-                        let task = storage.get_task(id).ok_or(TaskError::InvalidState)?;
-                        match &task.body {
-                            TaskBody::Static(f) => f(),
-                            #[cfg(feature = "alloc")]
-                            TaskBody::Dynamic(f) => f(),
-                            #[cfg(all(feature = "alloc", feature = "async"))]
-                            TaskBody::Async(f) => f().await,
-                        }
-                    }).await.map_err(|_| TaskError::Timeout).and_then(|r| r)
-                }
-                None => {
+            loop {
+                let (timeout_dur, name, retries) = {
                     let storage = storage_ptr.read().await;
                     match storage.get_task(id).ok_or(TaskError::InvalidState) {
-                        Ok(task) => {
+                        Ok(task) => (task.timeout, task.name, task.retries),
+                        Err(e) => {
+                            println!("[FATAL] Task ID {} not found in storage: {:?}", id, e);
+                            guard.completed = true;
+                            let _ = tx.send(id).await;
+                            return;
+                        }
+                    }
+                };
+
+                let res = match timeout_dur {
+                    Some(dur) => {
+                        tokio::time::timeout(dur, async {
+                            let storage = storage_ptr.read().await;
+                            let task = storage.get_task(id).ok_or(TaskError::InvalidState)?;
                             match &task.body {
                                 TaskBody::Static(f) => f(),
                                 #[cfg(feature = "alloc")]
@@ -158,27 +143,58 @@ impl<S: TaskStore + Send + Sync + 'static> AsyncExecutor<S> {
                                 #[cfg(all(feature = "alloc", feature = "async"))]
                                 TaskBody::Async(f) => f().await,
                             }
+                        }).await.map_err(|_| TaskError::Timeout).and_then(|r| r)
+                    }
+                    None => {
+                        let storage = storage_ptr.read().await;
+                        match storage.get_task(id).ok_or(TaskError::InvalidState) {
+                            Ok(task) => {
+                                match &task.body {
+                                    TaskBody::Static(f) => f(),
+                                    #[cfg(feature = "alloc")]
+                                    TaskBody::Dynamic(f) => f(),
+                                    #[cfg(all(feature = "alloc", feature = "async"))]
+                                    TaskBody::Async(f) => f().await,
+                                }
+                            }
+                            Err(e) => Err(e),
                         }
-                        Err(e) => Err(e),
+                    }
+                };
+
+                match res {
+                    Ok(()) => {
+                        let mut storage = storage_ptr.write().await;
+                        let _ = storage.update_status(id, TaskStatus::Completed);
+                        guard.completed = true;
+                        let _ = tx.send(id).await;
+                        break;
+                    }
+                    Err(e) => {
+                        let current = {
+                            let storage = storage_ptr.read().await;
+                            let task = storage.get_task(id).unwrap();
+                            task.current_retry.fetch_add(1, Ordering::SeqCst)
+                        };
+
+                        if current < retries {
+                            println!("[RETRY] Task '{}' (id {}) failed (attempt {}/{}): {:?}", name, id, current + 1, retries, e);
+                            let mut storage = storage_ptr.write().await;
+                            let _ = storage.update_status(id, TaskStatus::Retrying);
+                            // Simple backoff could be added here
+                            tokio::time::sleep(core::time::Duration::from_millis(50)).await;
+                            continue;
+                        } else {
+                            println!("[ERROR] Task '{}' (id {}) failed permanently: {:?}", name, id, e);
+                            let mut storage = storage_ptr.write().await;
+                            let _ = storage.update_status(id, TaskStatus::Failed);
+                            guard.completed = true;
+                            let _ = tx.send(id).await;
+                            break;
+                        }
                     }
                 }
-            };
-
-            match res {
-                Ok(()) => {
-                    let mut storage = storage_ptr.write().await;
-                    let _ = storage.update_status(id, TaskStatus::Completed);
-                }
-                Err(e) => {
-                    println!("[ERROR] Task '{}' (id {}) failed: {:?}", name, id, e);
-                    let mut storage = storage_ptr.write().await;
-                    let _ = storage.update_status(id, TaskStatus::Failed);
-                }
             }
-            
-            // Mark as completed for the guard, then send notification
-            guard.completed = true;
-            let _ = tx.send(id).await;
         });
 
         Ok(())
