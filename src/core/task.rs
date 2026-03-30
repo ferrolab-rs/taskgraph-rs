@@ -111,6 +111,18 @@ impl Task {
             current_retry: core::sync::atomic::AtomicU32::new(0),
         }
     }
+
+    /// Set the number of retries for this task.
+    pub fn with_retries(mut self, retries: u32) -> Self {
+        self.retries = retries;
+        self
+    }
+
+    /// Set a timeout for this task.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
 }
 
 /// Interface for task storage backends.
